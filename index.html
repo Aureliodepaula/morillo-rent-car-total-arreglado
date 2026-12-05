@@ -10,6 +10,7 @@
     <!-- FIREBASE SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     
     <style>
@@ -63,7 +64,8 @@
         /* Contenido Admin */
         .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
         .top-bar { background: var(--white); padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; }
-        .search-global { display: flex; align-items: center; background: var(--light); padding: 8px 15px; border-radius: 20px; width: 400px; }
+        .search-global { display: flex; align-items: center; background: var(--light); padding: 8px 15px; border-radius: 20px; width: 400px; max-width: 100%; box-sizing: border-box; }
+        .resumen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .search-global i { color: #999; margin-right: 10px; }
         .search-global input { border: none; background: transparent; outline: none; width: 100%; font-size: 14px; }
 
@@ -174,6 +176,10 @@
             .catalog-grid { grid-template-columns: 1fr !important; }
             table { font-size: 12px; display: block; overflow-x: auto; }
             .form-grid { grid-template-columns: 1fr !important; }
+            .search-global { width: 100% !important; }
+            .resumen-grid { grid-template-columns: 1fr !important; }
+            .stat-card { min-width: 0; }
+            .stat-card p { overflow-wrap: anywhere; }
             h2 { font-size: 20px !important; }
         }
 
@@ -184,16 +190,13 @@
             .sidebar, .top-bar, .btn, .no-print, .header-cliente { display: none !important; }
         }
         
-        /* Indicador de conexión */
-        .firebase-status { display: none !important; }
-        .firebase-status.conectado { display: none !important; }
-        .firebase-status.error { display: none !important; }
+        /* Indicador de conexión (solo en el menú del administrador) */
+        .firebase-status { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; text-align: center; background: transparent; color: #28a745; white-space: nowrap; }
+        .firebase-status.conectado { background: transparent; color: #28a745; }
+        .firebase-status.error { background: transparent; color: #dc3545; }
     </style>
 </head>
 <body>
-
-    <!-- INDICADOR FIREBASE -->
-    <div id="firebase-status" class="firebase-status">Conectando a la nube...</div>
 
     <!-- PORTAL PÚBLICO -->
     <div id="area-cliente">
@@ -254,8 +257,11 @@
                     <i class="fas fa-search"></i>
                     <input type="text" id="buscador-global" placeholder="Buscar matrícula, cliente o cédula..." onkeyup="busquedaGlobal(this.value)">
                 </div>
-                <div style="font-size: 14px; font-weight: bold; color: var(--navy);">
-                    <i class="far fa-calendar-alt"></i> <span id="fecha-hoy"></span>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div id="firebase-status" class="firebase-status">Conectando a la nube...</div>
+                    <div style="font-size: 14px; font-weight: bold; color: var(--navy);">
+                        <i class="far fa-calendar-alt"></i> <span id="fecha-hoy"></span>
+                    </div>
                 </div>
             </div>
 
@@ -298,7 +304,7 @@
                             <div class="stat-info"><h3>Garantías en mano</h3><p id="stat-garantias">$0</p></div>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="resumen-grid">
                         <div class="card">
                             <h3 style="color: var(--navy); margin-bottom: 15px;"><i class="fas fa-bell"></i> Alertas y Avisos</h3>
                             <div id="contenedor-alertas"></div>
@@ -850,6 +856,25 @@
         // Inicializar Firebase
         firebase.initializeApp(firebaseConfig);
         const dbFirebase = firebase.firestore();
+        let storageFirebase = null;
+        try { storageFirebase = firebase.storage(); } catch(e) { storageFirebase = null; }
+
+        // Sube una foto a Firebase Storage y devuelve su enlace.
+        // Si Storage no está prendido o falla, devuelve la foto original para no perderla.
+        async function subirFotoAStorage(foto, vehiculoId, i) {
+            if (!foto || foto.indexOf('http') === 0) return foto; // Ya es un enlace de Storage
+            if (!storageFirebase) return foto;
+            try {
+                const ref = storageFirebase.ref('fotos/' + vehiculoId + '/' + Date.now() + '_' + i + '.jpg');
+                await ref.putString(foto, 'data_url');
+                return await ref.getDownloadURL();
+            } catch(e) { console.warn('No se pudo subir la foto a Storage, queda guardada local:', e); return foto; }
+        }
+        async function subirFotosAStorage(fotos, vehiculoId) {
+            const out = [];
+            for (let i = 0; i < fotos.length; i++) out.push(await subirFotoAStorage(fotos[i], vehiculoId, i));
+            return out;
+        }
 
         // Elemento visual para saber si está conectado
         const statusDiv = document.getElementById('firebase-status');
@@ -887,9 +912,16 @@
         // ==========================================
 
         // Al abrir la página, descargamos los datos de la nube
+        // Las colecciones se descargan en paralelo (todas a la vez) para que sea más rápido
         async function cargarDatosNube() {
             try {
-                const snapVehiculos = await dbFirebase.collection('vehiculos').get();
+                const [snapVehiculos, snapClientes, snapAlquileres, snapPagos, snapGastos] = await Promise.all([
+                    dbFirebase.collection('vehiculos').get(),
+                    dbFirebase.collection('clientes').get(),
+                    dbFirebase.collection('alquileres').get(),
+                    dbFirebase.collection('pagos').get(),
+                    dbFirebase.collection('gastos').get()
+                ]);
                 if(!snapVehiculos.empty) {
                     let vehiculosNube = [];
                     // Conservamos las fotos locales
@@ -906,22 +938,18 @@
 
                 try { const snapConf = await dbFirebase.collection('negocio').doc('config').get(); if (snapConf.exists && snapConf.data().whatsapp) { MI_WHATSAPP = snapConf.data().whatsapp; localStorage.setItem('mrc_whatsapp', MI_WHATSAPP); } } catch(e) {}
                 try { const snapUs = await dbFirebase.collection('usuarios').get(); if (!snapUs.empty) { usuariosSecundarios = snapUs.docs.map(doc => doc.data()); localStorage.setItem('mrc_usuarios', JSON.stringify(usuariosSecundarios)); } } catch(e) {}
-                const snapClientes = await dbFirebase.collection('clientes').get();
                 if(!snapClientes.empty) {
                     db.clientes = snapClientes.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 }
 
-                const snapAlquileres = await dbFirebase.collection('alquileres').get();
                 if(!snapAlquileres.empty) {
                     db.alquileres = snapAlquileres.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 }
 
-                const snapPagos = await dbFirebase.collection('pagos').get();
                 if(!snapPagos.empty) {
                     db.pagos = snapPagos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 }
 
-                const snapGastos = await dbFirebase.collection('gastos').get();
                 if(!snapGastos.empty) {
                     db.gastos = snapGastos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 }
@@ -945,7 +973,6 @@
                 // Mostrar indicador verde
                 statusDiv.innerText = "🟢 Conectado a la Nube";
                 statusDiv.className = "firebase-status conectado";
-                setTimeout(() => { statusDiv.style.display = 'none'; }, 3000);
 
             } catch (error) {
                 console.error("Error al cargar datos de la nube:", error);
@@ -955,32 +982,53 @@
         }
 
         // Función para subir todos los datos locales a la nube
+        // Los registros se suben todos a la vez en paralelo, no uno por uno, para que sea rápido con muchos datos
+        // Si alguno falla, se avisa claro arriba en el indicador, no solo en la consola
         async function subirTodoANube() {
+            let fallos = [];
+            async function subirUno(coleccion, id, dato) {
+                try { await dbFirebase.collection(coleccion).doc(id).set(dato); }
+                catch (e) { fallos.push(coleccion + '/' + id); }
+            }
             try {
-                // Subir vehículos (sin fotos para no llenar la base de datos)
-                for (let v of db.vehiculos) {
+                // Subir vehículos con sus fotos (fotos comprimidas a 600px)
+                // Si el carro pesa más de 1 MB (límite de Firebase), se intenta solo con la portada, y si tampoco cabe, sin fotos, para que el carro sí se guarde
+                await Promise.all(db.vehiculos.map(async (v) => {
                     let copia = { ...v };
-                    await dbFirebase.collection('vehiculos').doc(v.id).set(copia);
+                    try {
+                        await dbFirebase.collection('vehiculos').doc(v.id).set(copia);
+                    } catch (e1) {
+                        try {
+                            copia = { ...v, fotos: (v.fotos || []).slice(0, 1) };
+                            await dbFirebase.collection('vehiculos').doc(v.id).set(copia);
+                            console.warn('Fotos del carro ' + v.id + ' muy pesadas, se subió solo la portada.');
+                        } catch (e2) {
+                            try {
+                                copia = { ...v, fotos: [] };
+                                await dbFirebase.collection('vehiculos').doc(v.id).set(copia);
+                                console.warn('Fotos del carro ' + v.id + ' no se pudieron subir, se subió el carro sin fotos.');
+                            } catch (e3) { fallos.push('vehiculos/' + v.id); }
+                        }
+                    }
+                }));
+                // Subir clientes, alquileres, pagos y gastos en paralelo
+                await Promise.all([
+                    Promise.all(db.clientes.map(c => subirUno('clientes', c.id, c))),
+                    Promise.all(db.alquileres.map(a => subirUno('alquileres', a.id, a))),
+                    Promise.all(db.pagos.map(pg => subirUno('pagos', pg.id, pg))),
+                    Promise.all(db.gastos.map(g => subirUno('gastos', g.id, g)))
+                ]);
+                if (fallos.length > 0) {
+                    console.error("No se pudieron subir:", fallos);
+                    const sd = document.getElementById('firebase-status');
+                    if (sd) { sd.innerText = "⚠️ Algunos datos no se subieron (" + fallos.length + ")"; sd.className = "firebase-status error"; }
+                } else {
+                    console.log("Sincronización completa con la nube");
                 }
-                // Subir clientes
-                for (let c of db.clientes) {
-                    await dbFirebase.collection('clientes').doc(c.id).set(c);
-                }
-                // Subir alquileres
-                for (let a of db.alquileres) {
-                    await dbFirebase.collection('alquileres').doc(a.id).set(a);
-                }
-                // Subir pagos
-                for (let p of db.pagos) {
-                    await dbFirebase.collection('pagos').doc(p.id).set(p);
-                }
-                // Subir gastos
-                for (let g of db.gastos) {
-                    await dbFirebase.collection('gastos').doc(g.id).set(g);
-                }
-                console.log("Sincronización completa con la nube");
             } catch (error) {
                 console.error("Error al subir datos:", error);
+                const sd = document.getElementById('firebase-status');
+                if (sd) { sd.innerText = "🔴 Error de conexión (Modo Local)"; sd.className = "firebase-status error"; }
             }
         }
 
@@ -1000,8 +1048,10 @@
             renderizarTodo();
         }
 
-        // Iniciar carga desde la nube al abrir la página
+        // Al abrir la página: primero se muestran los datos locales (rápido),
+        // y la nube se sincroniza en segundo plano sin bloquear la pantalla
         window.addEventListener('DOMContentLoaded', () => {
+            renderizarTodo();
             cargarDatosNube();
         });
 
@@ -1241,9 +1291,11 @@
             window.scrollTo(0,0);
         }
 
-        function agregarVehiculo(e) {
+        async function agregarVehiculo(e) {
             if (!tienePermiso('registrar')) { alert('No tienes permiso para registrar.'); return; }
             e.preventDefault();
+            const _idFoto = vehiculoEditandoId || Date.now().toString();
+            fotosTemporales = await subirFotosAStorage(fotosTemporales, _idFoto);
             const tDia = parseFloat(document.getElementById('v-tarifa-dia').value);
             if (vehiculoEditandoId) {
                 const idx = db.vehiculos.findIndex(x => x.id === vehiculoEditandoId);
@@ -1262,7 +1314,7 @@
             const periodo = document.getElementById('v-periodo').value;
             const tarifaDiaCalc = periodo === 'semana' ? tDia / 6 : periodo === 'quincena' ? tDia / 13 : periodo === 'mes' ? tDia / 25 : tDia;
             const nuevo = {
-                id: Date.now().toString(), matricula: document.getElementById('v-matricula').value,
+                id: _idFoto, matricula: document.getElementById('v-matricula').value,
                 marca: document.getElementById('v-marca').value, modelo: document.getElementById('v-modelo').value,
                 anio: document.getElementById('v-anio').value, categoria: document.getElementById('v-categoria').value,
                 km: document.getElementById('v-km').value, tarifaDia: tarifaDiaCalc, periodo: periodo, tarifaPeriodo: tDia, moneda: document.getElementById('v-moneda').value, fechaUltimoMantenimiento: new Date().toISOString().split('T')[0], kmUltimoMantenimiento: parseFloat(document.getElementById('v-km').value),
