@@ -157,6 +157,7 @@
         /* Firma Digital */
         .canvas-firma { border: 2px dashed #ccc; border-radius: 8px; background: #fafafa; cursor: crosshair; width: 100%; height: 200px; touch-action: none; }
         
+        .btn-menu-movil { display: none; }
         @media (max-width: 768px) {
             body { display: block; height: auto; overflow: auto; overflow-x: hidden; }
             #area-cliente { height: auto; min-height: 100vh; overflow-y: visible; padding: 10px; }
@@ -181,6 +182,9 @@
             .stat-card { min-width: 0; }
             .stat-card p { overflow-wrap: anywhere; }
             h2 { font-size: 20px !important; }
+            .btn-menu-movil { display: block; width: 100%; padding: 12px; background: var(--gold); color: var(--navy); border: none; border-radius: 8px; font-weight: bold; font-size: 15px; cursor: pointer; margin-bottom: 8px; }
+            .nav-menu { display: none; }
+            .nav-menu.abierto { display: flex; flex-direction: column; flex-wrap: nowrap; }
         }
 
         @media print {
@@ -229,6 +233,7 @@
             </div>
             <div class="user-info" id="info-usuario"><i class="fas fa-user-shield"></i> Modo Administrador</div>
             
+            <button class="btn-menu-movil" onclick="toggleMenuAdmin()"><i class="fas fa-bars"></i> Menú</button>
             <ul class="nav-menu" id="menu-admin">
                 <li class="active" onclick="switchTab('dashboard', this)"><i class="fas fa-home"></i> Inicio</li>
                 <li onclick="switchTab('catalogo', this)"><i class="fas fa-images"></i> Catálogo / Flota</li>
@@ -380,7 +385,7 @@
                                         <option value="Oficina">Oficina / Operativo</option>
                                     </select>
                                 </div>
-                                <div class="form-group"><label>Monto ($)</label><input type="number" id="g-monto" required></div>
+                                <div class="form-group"><label>Monto ($)</label><input type="number" id="g-monto" min="0" required></div>
                                 <div class="form-group"><label>Fecha</label><input type="date" id="g-fecha" required></div>
                             </div>
                             <button type="submit" class="btn btn-gold"><i class="fas fa-save"></i> Guardar Gasto</button>
@@ -454,9 +459,9 @@
                                 <div class="form-group"><label>Matrícula</label><input type="text" id="v-matricula" required></div>
                                 <div class="form-group"><label>Marca</label><input type="text" id="v-marca" required></div>
                                 <div class="form-group"><label>Modelo</label><input type="text" id="v-modelo" required></div>
-                                <div class="form-group"><label>Año</label><input type="number" id="v-anio" required></div>
+                                <div class="form-group"><label>Año</label><input type="number" id="v-anio" min="1900" required></div>
                                 <div class="form-group"><label>Categoría (SUV, Sedán, etc)</label><input type="text" id="v-categoria" required></div>
-                                <div class="form-group"><label>Kilometraje Actual</label><input type="number" id="v-km" required></div>
+                                <div class="form-group"><label>Kilometraje Actual</label><input type="number" id="v-km" min="0" required></div>
                                 <div class="form-group"><label>El precio es por</label>
                                     <select id="v-periodo">
                                         <option value="dia">Por Día</option>
@@ -465,7 +470,7 @@
                                         <option value="mes">Por Mes</option>
                                     </select>
                                 </div>
-                                <div class="form-group"><label>Precio</label><input type="number" id="v-tarifa-dia" required></div>
+                                <div class="form-group"><label>Precio</label><input type="number" id="v-tarifa-dia" min="0" required></div>
                                 <div class="form-group"><label>Moneda</label>
                                     <select id="v-moneda">
                                         <option value="RD$">RD$ (Peso Dominicano)</option>
@@ -627,11 +632,11 @@
                     </div>
                     <div class="form-group">
                         <label>Depósito de Garantía (Reembolsable) ($)</label>
-                        <input type="number" id="a-garantia" value="0" required>
+                        <input type="number" id="a-garantia" value="0" min="0" required>
                     </div>
                     <div class="form-group" style="grid-column: span 2;">
                         <label>Monto Total del Alquiler ($) — sin garantía</label>
-                        <input type="number" id="a-total" required style="font-weight:bold; font-size: 18px;" placeholder="Escribe el monto final">
+                        <input type="number" id="a-total" min="0" required style="font-weight:bold; font-size: 18px;" placeholder="Escribe el monto final">
                         <div id="a-desglose" style="font-size:12px; color:#666; margin-top:5px;">La garantía nunca se suma a este total.</div>
                     </div>
                 </div>
@@ -650,7 +655,7 @@
             <form id="form-pago" onsubmit="guardarPago(event)">
                 <div class="form-grid">
                     <div class="form-group" style="grid-column: span 2;"><label>Alquiler a Pagar</label><select id="p-alquiler" required></select></div>
-                    <div class="form-group"><label>Monto a Pagar ($)</label><input type="number" id="p-monto" required></div>
+                    <div class="form-group"><label>Monto a Pagar ($)</label><input type="number" id="p-monto" min="0" required></div>
                     <div class="form-group"><label>Método</label><select id="p-metodo"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option></select></div>
                     <div class="form-group" style="grid-column: span 2;"><label>Fecha del Pago</label><input type="date" id="p-fecha" required></div>
                 </div>
@@ -669,7 +674,7 @@
             <form id="form-devolucion" onsubmit="procesarDevolucion(event)">
                 <input type="hidden" id="dev-id">
                 <div class="form-grid">
-                    <div class="form-group" style="grid-column: span 2;"><label>Kilometraje de Entrada</label><input type="number" id="dev-km" required></div>
+                    <div class="form-group" style="grid-column: span 2;"><label>Kilometraje de Entrada</label><input type="number" id="dev-km" min="0" required></div>
                     <div class="form-group">
                         <label>¿El nivel de combustible es el mismo?</label>
                         <select id="dev-combustible"><option value="si">Sí, está igual</option><option value="no">No, tiene menos</option></select>
@@ -683,7 +688,7 @@
                     </div>
                     <div class="form-group" id="dev-monto-danio" style="display: none; grid-column: span 2;">
                         <label>Costo a retener de la garantía por daños ($)</label>
-                        <input type="number" id="dev-costo-danio" value="0">
+                        <input type="number" id="dev-costo-danio" value="0" min="0">
                     </div>
                 </div>
                 <div style="text-align: right; margin-top: 20px;">
@@ -922,37 +927,24 @@
                     dbFirebase.collection('pagos').get(),
                     dbFirebase.collection('gastos').get()
                 ]);
-                if(!snapVehiculos.empty) {
-                    let vehiculosNube = [];
-                    // Conservamos las fotos locales
-                    const fotosLocales = {};
-                    db.vehiculos.forEach(v => { if(v.fotos) fotosLocales[v.id] = v.fotos; });
-                    
-                    snapVehiculos.forEach(doc => {
-                        let data = doc.data(); data.id = doc.id;
-                        if(fotosLocales[data.id]) data.fotos = fotosLocales[data.id]; // Restaurar fotos
-                        vehiculosNube.push(data);
-                    });
-                    db.vehiculos = vehiculosNube;
-                }
+                // Si la nube responde vacía, lo local también se vacía: no se muestran datos viejos como si fueran actuales
+                let vehiculosNube = [];
+                // Conservamos las fotos locales
+                const fotosLocales = {};
+                db.vehiculos.forEach(v => { if(v.fotos) fotosLocales[v.id] = v.fotos; });
+                snapVehiculos.forEach(doc => {
+                    let data = doc.data(); data.id = doc.id;
+                    if((!data.fotos || !data.fotos.length) && fotosLocales[data.id]) data.fotos = fotosLocales[data.id]; // Solo si la nube no trae foto
+                    vehiculosNube.push(data);
+                });
+                db.vehiculos = vehiculosNube;
 
                 try { const snapConf = await dbFirebase.collection('negocio').doc('config').get(); if (snapConf.exists && snapConf.data().whatsapp) { MI_WHATSAPP = snapConf.data().whatsapp; localStorage.setItem('mrc_whatsapp', MI_WHATSAPP); } } catch(e) {}
-                try { const snapUs = await dbFirebase.collection('usuarios').get(); if (!snapUs.empty) { usuariosSecundarios = snapUs.docs.map(doc => doc.data()); localStorage.setItem('mrc_usuarios', JSON.stringify(usuariosSecundarios)); } } catch(e) {}
-                if(!snapClientes.empty) {
-                    db.clientes = snapClientes.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                }
-
-                if(!snapAlquileres.empty) {
-                    db.alquileres = snapAlquileres.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                }
-
-                if(!snapPagos.empty) {
-                    db.pagos = snapPagos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                }
-
-                if(!snapGastos.empty) {
-                    db.gastos = snapGastos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                }
+                try { const snapUs = await dbFirebase.collection('usuarios').get(); usuariosSecundarios = snapUs.docs.map(doc => doc.data()); localStorage.setItem('mrc_usuarios', JSON.stringify(usuariosSecundarios)); } catch(e) {}
+                db.clientes = snapClientes.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                db.alquileres = snapAlquileres.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                db.pagos = snapPagos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                db.gastos = snapGastos.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
                 // Cargar Contraseña guardada en la nube
                 const snapConfig = await dbFirebase.collection('configuracion').doc('admin').get();
@@ -1199,6 +1191,8 @@
 
         function cerrarSesion() { location.reload(); }
 
+        function toggleMenuAdmin() { document.getElementById('menu-admin').classList.toggle('abierto'); }
+
         function switchTab(tabId, element) {
             if (tabId === 'reportes' && !tienePermiso('reportes')) { alert('No tienes permiso para ver Reportes.'); return; }
             if (tabId === 'actividad' && usuarioActual.rol !== 'admin') { alert('Solo el administrador puede ver la Actividad.'); return; }
@@ -1210,6 +1204,7 @@
             document.querySelectorAll('#menu-admin li').forEach(l => l.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
             if(element) element.classList.add('active');
+            if (window.innerWidth <= 768) document.getElementById('menu-admin').classList.remove('abierto');
         }
 
         function abrirModal(id) { document.getElementById(id).style.display = 'flex'; }
