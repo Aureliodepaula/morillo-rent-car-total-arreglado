@@ -157,7 +157,6 @@
         /* Firma Digital */
         .canvas-firma { border: 2px dashed #ccc; border-radius: 8px; background: #fafafa; cursor: crosshair; width: 100%; height: 200px; touch-action: none; }
         
-        .btn-menu-movil { display: none; }
         @media (max-width: 768px) {
             body { display: block; height: auto; overflow: auto; overflow-x: hidden; }
             #area-cliente { height: auto; min-height: 100vh; overflow-y: visible; padding: 10px; }
@@ -182,9 +181,6 @@
             .stat-card { min-width: 0; }
             .stat-card p { overflow-wrap: anywhere; }
             h2 { font-size: 20px !important; }
-            .btn-menu-movil { display: block; width: 100%; padding: 12px; background: var(--gold); color: var(--navy); border: none; border-radius: 8px; font-weight: bold; font-size: 15px; cursor: pointer; margin-bottom: 8px; }
-            .nav-menu { display: none; }
-            .nav-menu.abierto { display: flex; flex-direction: column; flex-wrap: nowrap; }
         }
 
         @media print {
@@ -233,7 +229,6 @@
             </div>
             <div class="user-info" id="info-usuario"><i class="fas fa-user-shield"></i> Modo Administrador</div>
             
-            <button class="btn-menu-movil" onclick="toggleMenuAdmin()"><i class="fas fa-bars"></i> Menú</button>
             <ul class="nav-menu" id="menu-admin">
                 <li class="active" onclick="switchTab('dashboard', this)"><i class="fas fa-home"></i> Inicio</li>
                 <li onclick="switchTab('catalogo', this)"><i class="fas fa-images"></i> Catálogo / Flota</li>
@@ -1191,8 +1186,6 @@
 
         function cerrarSesion() { location.reload(); }
 
-        function toggleMenuAdmin() { document.getElementById('menu-admin').classList.toggle('abierto'); }
-
         function switchTab(tabId, element) {
             if (tabId === 'reportes' && !tienePermiso('reportes')) { alert('No tienes permiso para ver Reportes.'); return; }
             if (tabId === 'actividad' && usuarioActual.rol !== 'admin') { alert('Solo el administrador puede ver la Actividad.'); return; }
@@ -1204,7 +1197,6 @@
             document.querySelectorAll('#menu-admin li').forEach(l => l.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
             if(element) element.classList.add('active');
-            if (window.innerWidth <= 768) document.getElementById('menu-admin').classList.remove('abierto');
         }
 
         function abrirModal(id) { document.getElementById(id).style.display = 'flex'; }
@@ -1737,9 +1729,10 @@
             const tipoCobro = document.getElementById('a-tipo-cobro').value;
             
             if (vId && inicio && fin) {
+                if (new Date(fin) < new Date(inicio)) { document.getElementById('a-total').value = 0; const d0 = document.getElementById('a-desglose'); if (d0) d0.innerText = 'La fecha de fin no puede ser antes de la fecha de inicio.'; return; }
                 const v = db.vehiculos.find(x => x.id === vId);
                 if(v) {
-                    const diffDays = Math.ceil(Math.abs(new Date(fin) - new Date(inicio)) / (1000 * 60 * 60 * 24)) || 1;
+                    const diffDays = Math.ceil((new Date(fin) - new Date(inicio)) / (1000 * 60 * 60 * 24)) || 1;
                     let sugerencia = 0;
                     let detalle = '';
                     if (tipoCobro === 'dia') { sugerencia = diffDays * v.tarifaDia; detalle = diffDays + ' días x $' + v.tarifaDia; }
@@ -1761,12 +1754,15 @@
             const v = db.vehiculos.find(x => x.id === vId);
             const cId = document.getElementById('a-cliente').value;
             const c = db.clientes.find(x => x.id === cId);
+            const fInicio = document.getElementById('a-inicio').value;
+            const fFin = document.getElementById('a-fin').value;
+            if (fInicio && fFin && new Date(fFin) < new Date(fInicio)) { alert('La fecha de fin no puede ser antes de la fecha de inicio.'); return; }
             
             if(id) {
                 let index = db.alquileres.findIndex(a => a.id === id);
                 let anterior = db.alquileres[index];
                 
-                if(anterior.vehiculoId !== vId) {
+                if(anterior.vehiculoId !== vId && anterior.estado === 'Activo') {
                     let vAnt = db.vehiculos.find(x => x.id === anterior.vehiculoId); if(vAnt) vAnt.estado = 'Disponible';
                     v.estado = 'Alquilado';
                 }
@@ -1832,6 +1828,8 @@
         function eliminarAlquiler(id) {
             if (!tienePermiso('borrar')) { alert('No tienes permiso para borrar.'); return; }
             if(confirm('¿Borrar historial de este alquiler?')) { 
+                const aBorrar = db.alquileres.find(x => x.id === id);
+                if (aBorrar && aBorrar.estado === 'Activo') { const vBorrar = db.vehiculos.find(x => x.id === aBorrar.vehiculoId); if (vBorrar) vBorrar.estado = 'Disponible'; }
                 db.alquileres = db.alquileres.filter(a => a.id !== id); 
                 dbFirebase.collection('alquileres').doc(id).delete();
                 guardarDB(); 
